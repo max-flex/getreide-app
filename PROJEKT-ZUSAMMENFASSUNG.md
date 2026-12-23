@@ -33,7 +33,7 @@ der Erntetermine und **Backup/Export**.
 - **Alternative:** `index.html` direkt im Browser öffnen (falls der Wetterabruf dabei
   blockiert wird, `Start.bat` nutzen).
 - **Internet** wird gebraucht für: Wetter (Open-Meteo), Kartenkacheln (OpenStreetMap),
-  Ortsnamen-Rücksuche (BigDataCloud), Karten-Bibliothek (Leaflet via unpkg CDN).
+  Ortsnamen-Rücksuche (BigDataCloud), Unkraut-Beispielbilder (Wikimedia Commons), Karten-Bibliothek (Leaflet via unpkg CDN).
   Alle Dienste sind **kostenlos und ohne Konto/API-Schlüssel**.
 
 ---
@@ -60,7 +60,7 @@ Zwei Wege, siehe Chat-Antwort vom 2026-07-04 für die volle Anleitung:
 | **Felder & Kulturen** | Feld anlegen/bearbeiten: Kultur, Standort per **Karte anklicken** (Standard Südtirol) oder Ortssuche, Aussaatdatum, Fläche, **Einsaatmengen-Historie je Jahr (kg)**, **Sämaschinen-Einstellung (kg/ha)**, **Foto direkt beim Anlegen**, Notizen, Ernte-Chronik. Modellparameter je Feld unter „Erweitert" anpassbar |
 | **Wetter & Prognose** | Vergangene Witterung + 16-Tage-Vorhersage, Temperatur-/Niederschlags-Diagramm, Wärmesummen-Kurve, Stadien |
 | **Krankheiten** | 10 Pilze/Schädlinge mit begünstigender Witterung, Bio-Maßnahmen, Zeitpunkt; filterbar nach Kultur, erweiterbar |
-| **Unkraut (Bio)** | 8 Beikräuter mit Bio-Maßnahmen & Eingriffszeitpunkt + Striegel-Faustregeln; filterbar, erweiterbar |
+| **Unkraut (Bio)** | 8 Beikräuter mit Beispielbildern, Boden, pH-Richtwert (Vergleich mit eigener Messung), Nährstoffen, Bio-Maßnahmen & Eingriffszeitpunkt + Striegel-Faustregeln; filterbar, erweiterbar |
 | **Vergleich** | Mehrjahresvergleich Erntetermine (Diagramm Erntedatum × Jahr, Linie je Kultur, Prognose als hohler Punkt) + Chronik-Tabelle (Vegetationsdauer, Ertrag) |
 | **Blattstadien** | Info-Reiter: BBCH-Entwicklungsstadien für Getreide (8 Stadien) und Buchweizen (5 Stadien, Sonderfall) mit Inline-SVG-Illustrationen, Beschreibung und BBCH-Code + Erklärung der Skala |
 | **Erkenntnisse** | Notizen/Beobachtungen + eigene & kuratierte Fachquellen (inkl. Südtirol: Laimburg, BRING, Bioland Südtirol) |
@@ -200,7 +200,13 @@ DB bleibt bei Version 3): `field.seedRateKgHa`, `field.seedHistory` (`[{year, kg
   `computeGrowth()` 0 °Cd und `harvested`. „Neue Einsaat eintragen" (`sowForm()`) setzt `sowDate` neu, die Summe startet
   bei 0. Wird die Ernte gelöscht, zählt die alte Summe weiter.
 - **Krankheitsbilder:** im Store `photos` mit `fieldId = "disease:<id>"`, nur lokal; im JSON-Backup enthalten.
-- **KI-Hinweis:** Fußzeile in `index.html` und Abschnitt im Tab „Hilfe". Service-Worker-Cache auf `v4` erhöht.
+- **KI-Hinweis:** Fußzeile in `index.html` und Abschnitt im Tab „Hilfe".
+- **Beispielbilder Unkraut:** `WEED_IMAGES` in `data.js`, 40 Bilder von Wikimedia Commons (Pflanze, Keimling, Wurzel).
+  Sie werden online geladen und danach vom Service Worker für offline zwischengespeichert. Urheber und Lizenz zeigt
+  `showExample()`; diese Angabe muss erhalten bleiben. Eigene Bilder: `fieldId = "weed:<id>"` im Store `photos`.
+- **pH-Richtwerte:** `ph: [{label?, min, max}]` je Beikraut, abgeleitet aus Ellenberg-Reaktionszahlen und
+  Standortbeschreibungen (grobe Richtbereiche, pH in Wasser). Eingabefeld „Dein gemessener Boden-pH" vergleicht je Karte.
+- **Service-Worker-Cache** auf `v5` erhöht.
 
 ---
 

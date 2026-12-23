@@ -272,15 +272,16 @@ function showPhoto(p) {
   openModal(`<img class="photo-full" src="${photoURL(p)}" alt="${esc(p.name || "Foto")}" />
     <p class="hint">${esc(p.name || "")} · ${fmtDate(p.date)}</p>`);
 }
-async function renderDiseasePhotos(box, id) {
-  const photos = await DB.byIndex("photos", "fieldId", diseasePhotoKey(id));
+const weedPhotoKey = (id) => "weed:" + id;
+async function renderPhotoBox(box, key) {
+  const photos = await DB.byIndex("photos", "fieldId", key);
   box.innerHTML = `
     <div class="photo-thumbs">${photos.map((p, i) => `<div class="thumb" data-showp="${i}" role="button" tabindex="0" aria-label="Bild vergrößern" style="background-image:url('${photoURL(p)}')"><button data-delp="${i}" aria-label="Bild löschen">×</button></div>`).join("")}</div>
-    <label class="btn small ghost photo-add">📷 Bild hinzufügen<input type="file" accept="image/*" multiple /></label>`;
+    <label class="btn small ghost photo-add">📷 Eigenes Bild hinzufügen<input type="file" accept="image/*" multiple /></label>`;
   box.querySelector("input").onchange = async (e) => {
-    try { await addPhotos(diseasePhotoKey(id), e.target.files); toast("Bild lokal gespeichert ✓"); }
+    try { await addPhotos(key, e.target.files); toast("Bild lokal gespeichert ✓"); }
     catch (err) { toast("Bild konnte nicht gespeichert werden: " + err.message); }
-    renderDiseasePhotos(box, id);
+    renderPhotoBox(box, key);
   };
   $$("[data-showp]", box).forEach(t => {
     t.onclick = () => showPhoto(photos[+t.dataset.showp]);
@@ -289,7 +290,7 @@ async function renderDiseasePhotos(box, id) {
   $$("[data-delp]", box).forEach(b => b.onclick = async (e) => {
     e.stopPropagation();
     if (!confirm("Dieses Bild löschen?")) return;
-    await DB.del("photos", photos[+b.dataset.delp].id); renderDiseasePhotos(box, id);
+    await DB.del("photos", photos[+b.dataset.delp].id); renderPhotoBox(box, key);
   });
 }
 const photoURLs = new Map();
@@ -817,6 +818,48 @@ function drawGddChart(cv, gddSeries, target) {
 }
 
 /* ---------- Unkraut (Bio) ---------- */
+// Adressen der Beispielbilder auf Wikimedia Commons
+const LICENSE_URLS = {
+  "CC BY-SA 4.0": "by-sa/4.0", "CC BY-SA 3.0": "by-sa/3.0", "CC BY-SA 2.0": "by-sa/2.0",
+  "CC BY 4.0": "by/4.0", "CC BY 3.0": "by/3.0", "CC BY 2.5": "by/2.5"
+};
+function exampleImage([label, dir, file, author, license, small]) {
+  const enc = encodeURIComponent(file.replace(/ /g, "_")).replace(/\(/g, "%28").replace(/\)/g, "%29");
+  const tif = /\.tif$/i.test(file);
+  const thumb = (w) => `https://thumb.wikimedia.org/wikipedia/commons/thumb/${dir}/${enc}/${tif ? "lossy-page1-" : ""}${w}px-${enc}${tif ? ".jpg" : ""}`;
+  return {
+    label, author, license, thumb: thumb(330),
+    large: small ? `https://upload.wikimedia.org/wikipedia/commons/${dir}/${enc}` : thumb(960),
+    page: `https://commons.wikimedia.org/wiki/File:${enc}`,
+    licenseUrl: LICENSE_URLS[license] ? `https://creativecommons.org/licenses/${LICENSE_URLS[license]}/`
+      : license === "CC0" ? "https://creativecommons.org/publicdomain/zero/1.0/" : null
+  };
+}
+function showExample(name, im) {
+  const lic = im.license === "Public domain" ? "gemeinfrei" : im.license;
+  openModal(`<h2>${esc(name)}</h2>
+    <img class="photo-full" crossorigin="anonymous" src="${im.large}" alt="${esc(im.label)}" />
+    <p style="margin-top:10px"><strong>${esc(im.label)}</strong></p>
+    <p class="hint">Bild: ${esc(im.author)} · ${im.licenseUrl ? `<a href="${im.licenseUrl}" target="_blank" rel="noopener">${esc(lic)}</a>` : esc(lic)}
+      · <a href="${im.page}" target="_blank" rel="noopener">Wikimedia Commons</a></p>`);
+}
+
+// pH-Richtwerte und Vergleich mit einer eigenen Messung
+const fmtPh = (n) => n.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+function parsePh(text) {
+  const n = parseFloat(String(text).replace(",", "."));
+  return n >= 3 && n <= 10 ? n : null;
+}
+function phCompare(range, ph) {
+  if (ph == null) return "";
+  if (ph < range.min) return `<span class="badge info">Dein Boden ist saurer</span>`;
+  if (ph > range.max) return `<span class="badge info">Dein Boden ist basischer</span>`;
+  return `<span class="badge warn">Passt zu deinem Boden</span>`;
+}
+function phBlock(wd, ph) {
+  return (wd.ph || []).map(r => `<span class="ph-line">${r.label ? esc(r.label) + ": " : ""}<strong>${fmtPh(r.min)}–${fmtPh(r.max)}</strong> ${phCompare(r, ph)}</span>`).join("");
+}
+
 function renderWeeds() {
   const v = $("#view-weeds");
   const all = [...WEEDS_SEED, ...App.userWeeds];
@@ -837,13 +880,26 @@ function renderWeeds() {
       <ul class="organic-list">${HOEING_RULES.map(r => `<li>${esc(r)}</li>`).join("")}</ul>
     </div></div>
     <div class="row" style="margin-bottom:14px"><div style="max-width:280px">
-      <label>Nach Kultur filtern</label><select id="weed-filter">${cropSel}</select></div></div>
+      <label>Nach Kultur filtern</label><select id="weed-filter">${cropSel}</select></div>
+      <div style="max-width:280px"><label>Dein gemessener Boden-pH</label>
+        <input id="weed-ph" inputmode="decimal" autocomplete="off" placeholder="z. B. 6,3" value="${esc(renderWeeds._ph || "")}" /></div></div>
+    <p class="hint" id="weed-ph-info" style="margin:-6px 0 14px"></p>
     <div class="grid cols-2" id="weed-cards"></div>
   `;
   $("#weed-filter").onchange = (e) => { renderWeeds._crop = e.target.value; renderWeeds(); };
   $("#weed-add").onclick = () => weedForm();
   const wrap = $("#weed-cards");
-  list.forEach(wd => {
+  const updatePh = () => {
+    const text = $("#weed-ph").value.trim(), ph = parsePh(text);
+    renderWeeds._ph = text;
+    $("#weed-ph-info").textContent = text && ph == null
+      ? "Bitte einen pH-Wert zwischen 3 und 10 eingeben."
+      : "Die pH-Angaben sind grobe Richtbereiche (pH in Wasser). Laborwerte werden oft in CaCl₂ gemessen und liegen meist etwa 0,5–1 niedriger. Ein Beikraut kann auch außerhalb seines Bereichs wachsen.";
+    $$("[data-ph]", wrap).forEach(el => { el.innerHTML = phBlock(list[+el.dataset.ph], ph); });
+  };
+  $("#weed-ph").oninput = updatePh;
+  list.forEach((wd, wi) => {
+    const examples = (WEED_IMAGES[wd.id] || []).map(exampleImage);
     const div = document.createElement("div");
     div.className = "card weed-card";
     const isUser = App.userWeeds.includes(wd);
@@ -854,18 +910,34 @@ function renderWeeds() {
           <span class="badge ${sevColor[wd.severity] || ""}">${esc(wd.severity || "")}</span>
         </div>
         <p class="meta"><em>${esc(wd.latin || "")}</em> · ${esc(wd.kind || "")}</p>
+        ${examples.length ? `<div class="examples">${examples.map((im, i) => `
+          <button type="button" class="example${/wurzel/i.test(im.label) ? " plate" : ""}" data-ex="${i}"><img loading="lazy" crossorigin="anonymous" src="${im.thumb}" alt="" /><span>${esc(im.label)}</span></button>`).join("")}</div>
+          <p class="hint">Bilder: Wikimedia Commons. Antippen für groß, Urheber und Lizenz.</p>` : ""}
         ${wd.soil ? `<p style="font-size:.86rem"><strong>🟤 Bevorzugter Boden:</strong> ${esc(wd.soil)}</p>` : ""}
+        ${(wd.ph || []).length ? `<div class="ph-row"><strong>📏 pH-Richtwert:</strong> <span data-ph="${wi}"></span></div>` : ""}
         ${wd.nutrients ? `<p style="font-size:.86rem"><strong>🧪 Nährstoffe:</strong> ${esc(wd.nutrients)}</p>` : ""}
         <p style="font-size:.86rem"><strong>⏱ Eingriffszeitpunkt:</strong> ${esc(wd.timing || "")}</p>
         <strong style="font-size:.85rem">Bio-Maßnahmen:</strong>
         <ul class="organic-list">${(wd.organic || []).map(o => `<li>${esc(o)}</li>`).join("")}</ul>
         ${wd.note ? `<p class="hint">ℹ️ ${esc(wd.note)}</p>` : ""}
         ${(wd.cropsAffected || []).length ? `<div style="margin-top:6px">${wd.cropsAffected.map(k => `<span class="tag">${esc(CROPS[k]?.name || k)}</span>`).join("")}</div>` : ""}
+        <div class="dis-photos"></div>
         ${isUser ? `<div style="margin-top:8px"><button class="btn small ghost" data-deletew="${wd.id}">Löschen</button></div>` : ""}
       </div>`;
-    if (isUser) div.querySelector("[data-deletew]").onclick = async () => { await DB.del("weeds", wd.id); await loadAll(); renderWeeds(); };
+    if (isUser) div.querySelector("[data-deletew]").onclick = async () => {
+      const photos = await DB.byIndex("photos", "fieldId", weedPhotoKey(wd.id));
+      if (photos.length && !confirm(`Eintrag samt ${photos.length} Bild(ern) löschen?`)) return;
+      for (const p of photos) await DB.del("photos", p.id);
+      await DB.del("weeds", wd.id); await loadAll(); renderWeeds();
+    };
+    $$("[data-ex]", div).forEach(b => {
+      b.onclick = () => showExample(wd.name, examples[+b.dataset.ex]);
+      b.querySelector("img").onerror = (e) => { e.target.replaceWith(Object.assign(document.createElement("em"), { textContent: "Bild nur online" })); };
+    });
     wrap.appendChild(div);
+    renderPhotoBox(div.querySelector(".dis-photos"), weedPhotoKey(wd.id));
   });
+  updatePh();
 }
 
 function weedForm() {
@@ -881,6 +953,10 @@ function weedForm() {
     <label>Problemstärke</label>
     <select id="wf-sev"><option value="niedrig">niedrig</option><option value="mittel" selected>mittel</option><option value="hoch">hoch</option></select>
     <label>Bevorzugte Bodenart</label><input id="wf-soil" placeholder="z. B. schwere, lehmige Böden" />
+    <div class="row">
+      <div><label>pH von</label><input id="wf-phmin" inputmode="decimal" placeholder="z. B. 5,5" /></div>
+      <div><label>pH bis</label><input id="wf-phmax" inputmode="decimal" placeholder="z. B. 7,0" /></div>
+    </div>
     <label>Bevorzugte Nährstoffe</label><input id="wf-nutrients" placeholder="z. B. stickstoffreich, kalkarm" />
     <label>Eingriffszeitpunkt</label><textarea id="wf-timing"></textarea>
     <label>Bio-Maßnahmen (eine pro Zeile)</label><textarea id="wf-organic"></textarea>
@@ -891,10 +967,15 @@ function weedForm() {
   `);
   $("#wf-cancel").onclick = closeModal;
   $("#wf-save").onclick = async () => {
+    const lo = parsePh($("#wf-phmin").value), hi = parsePh($("#wf-phmax").value);
+    if (($("#wf-phmin").value.trim() || $("#wf-phmax").value.trim()) && (lo == null || hi == null || lo > hi)) {
+      toast("Bitte beim pH beide Werte zwischen 3 und 10 angeben, den kleineren zuerst."); return;
+    }
     const obj = {
       id: uid(), name: $("#wf-name").value.trim() || "Unbenannt", latin: $("#wf-latin").value.trim(),
       kind: $("#wf-kind").value.trim(), severity: $("#wf-sev").value, timing: $("#wf-timing").value.trim(),
       soil: $("#wf-soil").value.trim(), nutrients: $("#wf-nutrients").value.trim(),
+      ph: lo != null ? [{ min: lo, max: hi }] : [],
       organic: $("#wf-organic").value.split("\n").map(s => s.trim()).filter(Boolean),
       cropsAffected: $$(".wf-crop").filter(c => c.checked).map(c => c.value), note: $("#wf-note").value.trim()
     };
@@ -963,7 +1044,7 @@ function renderDiseases() {
       await DB.del("diseases", d.id); await loadAll(); renderDiseases();
     };
     wrap.appendChild(div);
-    renderDiseasePhotos(div.querySelector(".dis-photos"), d.id);
+    renderPhotoBox(div.querySelector(".dis-photos"), diseasePhotoKey(d.id));
   });
 }
 
@@ -1720,7 +1801,7 @@ function renderHelp() {
         <li><strong>Wetter laden</strong>: In der Felddetail-Ansicht oder im Tab „Wetter &amp; Prognose“ auf „Wetter aktualisieren“ klicken. Die App holt vergangene Witterung &amp; 16-Tage-Vorhersage von Open-Meteo.</li>
         <li><strong>Prognose</strong>: Aus den Temperaturen wird die Wärmesumme (°Cd) berechnet → daraus Wachstumsstadium (BBCH), Reifestand und voraussichtlicher Erntezeitpunkt. Nach dem Erfassen einer Ernte wird die Wärmesumme zurückgesetzt und startet mit „Neue Einsaat eintragen“ wieder bei 0.</li>
         <li><strong>Krankheiten</strong>: Pilze &amp; Schädlinge mit begünstigender Witterung und Bio-Maßnahmen, filterbar nach Kultur, erweiterbar. Eigene Bilder lassen sich je Eintrag hinzufügen (nur lokal gespeichert).</li>
-        <li><strong>Unkraut (Bio)</strong>: Bevorzugter Boden, Nährstoffe, Maßnahmen &amp; Eingriffszeitpunkte – filterbar nach Kultur, erweiterbar um eigene Beikräuter.</li>
+        <li><strong>Unkraut (Bio)</strong>: Beispielbilder (Pflanze, Keimling, Wurzel), bevorzugter Boden, pH-Richtwert, Nährstoffe, Maßnahmen &amp; Eingriffszeitpunkte – filterbar nach Kultur, erweiterbar um eigene Beikräuter. Trägst du deinen gemessenen Boden-pH ein, zeigt jede Karte, ob er zum Beikraut passt.</li>
         <li><strong>Vergleich</strong>: Ernten je Feld/Jahr erfassen (auch in der Felddetail-Ansicht) → Mehrjahresvergleich der Erntetermine, Vegetationsdauer &amp; Erträge.</li>
         <li><strong>Erkenntnisse</strong>: Notizen, Beobachtungen und Fachquellen sammeln.</li>
         <li><strong>🤖 Assistent</strong>: Fragen zum Anbau stellen – kennt deine Felddaten und kann bei Bedarf im Web suchen. Erfordert einen eigenen (kostenpflichtigen) Anthropic-API-Key.</li>
@@ -1729,13 +1810,13 @@ function renderHelp() {
       <hr class="sep"/>
       <h3>Datenspeicherung</h3>
       <p>Alle Daten und Fotos werden <strong>lokal in deinem Browser</strong> gespeichert (IndexedDB). Nichts wird hochgeladen. Tipp: Browser-Daten nicht löschen, sonst gehen die Einträge verloren – nutze regelmäßig <strong>Daten → Backup herunterladen</strong> zur Sicherung und für den Geräte-Wechsel.
-      <strong>Ausnahme:</strong> Der Tab „🤖 Assistent“ sendet deine Frage und eine kurze Zusammenfassung deiner Felddaten mit deinem eigenen API-Key an die Anthropic-API – nur wenn du diesen Tab aktiv nutzt. API-Key und Chatverlauf sind nicht im Backup enthalten.</p>
+      <strong>Ausnahme:</strong> Der Tab „🤖 Assistent“ sendet deine Frage und eine kurze Zusammenfassung deiner Felddaten mit deinem eigenen API-Key an die Anthropic-API – nur wenn du diesen Tab aktiv nutzt. API-Key und Chatverlauf sind nicht im Backup enthalten. Die Beispielbilder der Unkräuter werden von Wikimedia Commons geladen; eigene Bilder bleiben lokal.</p>
       <h3>🤖 Mit KI erstellt</h3>
       <p>Dieses Programm und seine Fachinhalte wurden mit Hilfe künstlicher Intelligenz erstellt und <strong>können Fehler enthalten</strong>. Bitte prüfe wichtige Angaben (z. B. Pflanzenschutz, Erntetermine, giftige Erreger wie Mutterkorn) mit einer Fachberatung.</p>
       <h3>Modell-Hinweis</h3>
       <p class="muted">Die Prognosen beruhen auf einem Temperatursummen-Modell mit Literatur-Richtwerten und dienen als Entscheidungshilfe – keine Garantie. Die Modellparameter (Basistemperatur, Ziel-Wärmesumme) lassen sich je Feld unter „Erweitert“ an deine Erfahrungswerte anpassen.</p>
       <h3>Datenquellen</h3>
-      <p>Wetter &amp; Klima: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (frei, ohne Konto). Fachgrundlagen: FiBL, Bioland, Naturland, BBCH-Skala.</p>
+      <p>Wetter &amp; Klima: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (frei, ohne Konto). Fachgrundlagen: FiBL, Bioland, Naturland, BBCH-Skala, Zeigerwerte nach Ellenberg. Beispielbilder: <a href="https://commons.wikimedia.org" target="_blank" rel="noopener">Wikimedia Commons</a> (Urheber und Lizenz beim jeweiligen Bild).</p>
     </div></div>`;
 }
 

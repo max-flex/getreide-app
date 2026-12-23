@@ -23,7 +23,7 @@ Falls der Wetterabruf dabei blockiert wird, nutze Variante A.
 | **Felder & Kulturen** | Schläge anlegen: Kultur, Standort per **Karte anklicken** (Standard **Südtirol**) oder Ortssuche, Aussaat, Fotos, Notizen, Ernte-Chronik |
 | **Wetter & Prognose** | Vergangene Witterung + 16-Tage-Vorhersage, Temperatur-/Niederschlagsverlauf, Wärmesummen-Kurve |
 | **Krankheiten** | Pilze & Schädlinge mit begünstigender Witterung, Bio-Maßnahmen & Zeitpunkt, filterbar, erweiterbar, eigene Bilder je Eintrag (nur lokal) |
-| **Unkraut (Bio)** | Beikräuter mit bevorzugtem Boden, Nährstoffansprüchen, Bio-Maßnahmen & Eingriffszeitpunkt, filterbar nach Kultur, erweiterbar |
+| **Unkraut (Bio)** | Beikräuter mit Beispielbildern (Pflanze, Keimling, Wurzel), bevorzugtem Boden, pH-Richtwert samt Vergleich mit eigener Messung, Nährstoffansprüchen, Bio-Maßnahmen & Eingriffszeitpunkt, filterbar nach Kultur, erweiterbar |
 | **Vergleich** | Mehrjahresvergleich der Erntetermine (Diagramm), Vegetationsdauer & Erträge je Kultur |
 | **Erkenntnisse** | Notizen, Beobachtungen und Fachquellen sammeln (inkl. Südtiroler Quellen) |
 | **Daten** | Vollständiges Export-/Backup als JSON (inkl. Fotos) und Wiederherstellung |
@@ -49,6 +49,7 @@ Alle Daten und Fotos werden **lokal im Browser** gespeichert (IndexedDB) – nic
 **Backup** jederzeit über den Tab *Daten* als JSON-Datei (inkl. Fotos).
 Wetterdaten kommen live von **[Open-Meteo](https://open-meteo.com)**, Kartenkacheln von
 **OpenStreetMap**, Ortsnamen (Rückwärts-Suche) von **BigDataCloud** – alle kostenlos & ohne Konto.
+Beispielbilder der Unkräuter kommen von **Wikimedia Commons** (Urheber & Lizenz stehen beim jeweiligen Bild).
 
 ## Dateien
 

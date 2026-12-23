@@ -173,11 +173,30 @@ function cropParams(field) {
   };
 }
 
+// Ernte, die den aktuellen Anbau beendet hat: erfasst NACH dem aktuellen Aussaatdatum.
+// Sobald eine neue (spätere) Einsaat eingetragen ist, gilt das Feld wieder als bestellt.
+function currentHarvest(field) {
+  if (!field.sowDate) return null;
+  const today = todayISO();
+  return App.harvests
+    .filter(h => h.fieldId === field.id && h.harvestDate && h.harvestDate > field.sowDate && h.harvestDate <= today)
+    .sort((x, y) => y.harvestDate.localeCompare(x.harvestDate))[0] || null;
+}
+
 function computeGrowth(field) {
-  const series = field.weatherCache?.series;
-  if (!series || !field.sowDate) return null;
+  if (!field.sowDate) return null;
   const p = cropParams(field);
   const today = todayISO();
+  // Nach der Ernte: Wärmesumme zurückgesetzt, keine Prognose bis zur nächsten Einsaat
+  const harvest = currentHarvest(field);
+  if (harvest) {
+    return {
+      params: p, gdd: 0, frac: 0, stage: null, gddSeries: [], predDate: null, daysToHarvest: null,
+      harvested: harvest, fieldId: field.id, lastUpdate: field.weatherCache?.fetchedAt ?? null
+    };
+  }
+  const series = field.weatherCache?.series;
+  if (!series) return null;
   let gdd = 0, gddSeries = [];
   let lastMean = null;
   const recent = []; // letzte 14 Tage GDD/Tag für Prognose
@@ -212,7 +231,8 @@ function computeGrowth(field) {
       cur.setDate(cur.getDate() + 1);
       const iso = cur.toISOString().slice(0, 10);
       const f = future.find(d => d.date === iso);
-      const dgdd = f ? Math.max(0, (f.tmax + f.tmin) / 2 - p.baseTemp) : avgRecent;
+      const dgdd = iso < field.sowDate ? 0 // geplante Einsaat: erst ab Saattag zählen
+        : f ? Math.max(0, (f.tmax + f.tmin) / 2 - p.baseTemp) : avgRecent;
       acc += dgdd;
       if (acc >= remaining) { predDate = iso; break; }
     }
@@ -245,6 +265,32 @@ async function addPhotos(fieldId, fileList) {
     if (!file.type.startsWith("image/")) continue;
     await DB.put("photos", { id: uid(), fieldId, blob: file, name: file.name, date: todayISO() });
   }
+}
+// Bilder zu Krankheiten liegen im selben lokalen Store "photos", Schlüssel "disease:<id>"
+const diseasePhotoKey = (id) => "disease:" + id;
+function showPhoto(p) {
+  openModal(`<img class="photo-full" src="${photoURL(p)}" alt="${esc(p.name || "Foto")}" />
+    <p class="hint">${esc(p.name || "")} · ${fmtDate(p.date)}</p>`);
+}
+async function renderDiseasePhotos(box, id) {
+  const photos = await DB.byIndex("photos", "fieldId", diseasePhotoKey(id));
+  box.innerHTML = `
+    <div class="photo-thumbs">${photos.map((p, i) => `<div class="thumb" data-showp="${i}" role="button" tabindex="0" aria-label="Bild vergrößern" style="background-image:url('${photoURL(p)}')"><button data-delp="${i}" aria-label="Bild löschen">×</button></div>`).join("")}</div>
+    <label class="btn small ghost photo-add">📷 Bild hinzufügen<input type="file" accept="image/*" multiple /></label>`;
+  box.querySelector("input").onchange = async (e) => {
+    try { await addPhotos(diseasePhotoKey(id), e.target.files); toast("Bild lokal gespeichert ✓"); }
+    catch (err) { toast("Bild konnte nicht gespeichert werden: " + err.message); }
+    renderDiseasePhotos(box, id);
+  };
+  $$("[data-showp]", box).forEach(t => {
+    t.onclick = () => showPhoto(photos[+t.dataset.showp]);
+    t.onkeydown = (e) => { if (e.key === "Enter" && e.target === t) t.click(); };
+  });
+  $$("[data-delp]", box).forEach(b => b.onclick = async (e) => {
+    e.stopPropagation();
+    if (!confirm("Dieses Bild löschen?")) return;
+    await DB.del("photos", photos[+b.dataset.delp].id); renderDiseasePhotos(box, id);
+  });
 }
 const photoURLs = new Map();
 function photoURL(photo) {
@@ -339,6 +385,12 @@ function fieldSummaryCard(f) {
 }
 
 function phenologyBlock(g) {
+  if (g.harvested) return `
+    <div class="harvested-box">
+      <strong>✅ Geerntet am ${fmtDate(g.harvested.harvestDate)}</strong>
+      <p>Wärmesumme zurückgesetzt: <strong>0 / ${g.params.gddTarget} °Cd</strong>. Sie startet mit der nächsten Einsaat neu.</p>
+      <button class="btn small" data-newsow="${esc(g.fieldId)}">🌱 Neue Einsaat eintragen</button>
+    </div>`;
   const pct = Math.round(g.frac * 100);
   const chips = g.params.stages.map(s => {
     const cls = s === g.stage ? "current" : (g.frac > s.upTo ? "done" : "");
@@ -542,6 +594,42 @@ function fieldForm(field) {
   };
 }
 
+// Neue Einsaat auf bestehendem Feld: setzt Aussaatdatum neu → Wärmesumme beginnt bei 0
+async function sowForm(id) {
+  const f = await DB.get("fields", id); if (!f) return;
+  const last = currentHarvest(f);
+  const cropOpts = Object.entries(CROPS).map(([k, c]) => `<option value="${k}" ${f.crop === k ? "selected" : ""}>${c.name}</option>`).join("") +
+    (f.crop === "custom" ? `<option value="custom" selected>${esc(cropParams(f).name)}</option>` : "");
+  openModal(`
+    <h2>Neue Einsaat – ${esc(f.name)}</h2>
+    <p class="meta muted">Bisherige Aussaat: ${fmtDate(f.sowDate)}${last ? ` · geerntet am ${fmtDate(last.harvestDate)}` : ""}</p>
+    <div class="row">
+      <div><label>Neues Aussaatdatum</label><input id="sf-date" type="date" value="${todayISO()}" /></div>
+      <div><label>Kultur</label><select id="sf-crop">${cropOpts}</select></div>
+    </div>
+    <label>Einsaatmenge (kg, optional)</label><input id="sf-kg" type="number" step="0.1" />
+    <p class="hint">Die Wärmesumme startet ab diesem Datum bei 0. Ernte-Chronik, Fotos und Notizen bleiben erhalten.</p>
+    <hr class="sep"/>
+    <div class="row"><button class="btn ghost" id="sf-cancel">Abbrechen</button><button class="btn" id="sf-save">Speichern</button></div>
+  `);
+  $("#sf-cancel").onclick = closeModal;
+  $("#sf-save").onclick = async () => {
+    const date = $("#sf-date").value, crop = $("#sf-crop").value, kg = parseFloat($("#sf-kg").value);
+    if (!date) { toast("Bitte Aussaatdatum angeben."); return; }
+    if (last && date < last.harvestDate) { toast("Das neue Aussaatdatum liegt vor der letzten Ernte."); return; }
+    // Eigene Modellwerte gelten nur für die bisherige Kultur
+    if (crop !== f.crop) { f.crop = crop; f.baseTemp = null; f.gddToMaturity = null; }
+    f.sowDate = date;
+    f.weatherCache = null;
+    if (!isNaN(kg)) f.seedHistory = [...(f.seedHistory || []), { year: +date.slice(0, 4), kg }].sort((x, y) => x.year - y.year);
+    await DB.put("fields", f);
+    closeModal(); await reload();
+    toast("Neue Einsaat gespeichert ✓");
+    if (f.lat && f.lon) { await refreshWeather(f); await reload(); }
+  };
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-newsow]"); if (b) sowForm(b.dataset.newsow); });
+
 async function fieldDetail(id) {
   const f = await DB.get("fields", id);
   const g = computeGrowth(f);
@@ -561,7 +649,7 @@ async function fieldDetail(id) {
     <div class="flex-between"><h3 style="margin:0">Reife &amp; Ernteprognose</h3>
       <button class="btn small" id="fd-refresh">↻ Wetter aktualisieren</button></div>
     <div id="fd-pheno">${g ? phenologyBlock(g) +
-      `<p class="hint">Stand der Wetterdaten: ${new Date(g.lastUpdate).toLocaleString("de-DE")}</p>`
+      (g.lastUpdate ? `<p class="hint">Stand der Wetterdaten: ${new Date(g.lastUpdate).toLocaleString("de-DE")}</p>` : "")
       : `<p class="muted">Noch keine Wetterdaten. Klick „Wetter aktualisieren“.</p>`}</div>
     <hr class="sep"/>
     <h3>Fotos</h3>
@@ -658,7 +746,7 @@ async function weatherPanel(id) {
     <div class="card" style="margin-top:16px"><div class="card-body">
       <h3>Wärmesumme seit Aussaat (°Cd)</h3>
       <canvas id="g-canvas" height="200"></canvas>
-      <p class="hint">Linie = aufsummierte Tagesgrade; gestrichelte Linie = Zielwert für Erntereife (${g?.params.gddTarget ?? "–"} °Cd).</p>
+      <p class="hint">${g?.harvested ? "Feld ist geerntet – die Kurve beginnt mit der nächsten Einsaat neu." : `Linie = aufsummierte Tagesgrade; gestrichelte Linie = Zielwert für Erntereife (${g?.params.gddTarget ?? "–"} °Cd).`}</p>
     </div></div>
     <div style="margin-top:14px"><button class="btn ghost" id="w-refresh">↻ Aktualisieren</button></div>
   `;
@@ -766,6 +854,8 @@ function renderWeeds() {
           <span class="badge ${sevColor[wd.severity] || ""}">${esc(wd.severity || "")}</span>
         </div>
         <p class="meta"><em>${esc(wd.latin || "")}</em> · ${esc(wd.kind || "")}</p>
+        ${wd.soil ? `<p style="font-size:.86rem"><strong>🟤 Bevorzugter Boden:</strong> ${esc(wd.soil)}</p>` : ""}
+        ${wd.nutrients ? `<p style="font-size:.86rem"><strong>🧪 Nährstoffe:</strong> ${esc(wd.nutrients)}</p>` : ""}
         <p style="font-size:.86rem"><strong>⏱ Eingriffszeitpunkt:</strong> ${esc(wd.timing || "")}</p>
         <strong style="font-size:.85rem">Bio-Maßnahmen:</strong>
         <ul class="organic-list">${(wd.organic || []).map(o => `<li>${esc(o)}</li>`).join("")}</ul>
@@ -790,6 +880,8 @@ function weedForm() {
     </div>
     <label>Problemstärke</label>
     <select id="wf-sev"><option value="niedrig">niedrig</option><option value="mittel" selected>mittel</option><option value="hoch">hoch</option></select>
+    <label>Bevorzugte Bodenart</label><input id="wf-soil" placeholder="z. B. schwere, lehmige Böden" />
+    <label>Bevorzugte Nährstoffe</label><input id="wf-nutrients" placeholder="z. B. stickstoffreich, kalkarm" />
     <label>Eingriffszeitpunkt</label><textarea id="wf-timing"></textarea>
     <label>Bio-Maßnahmen (eine pro Zeile)</label><textarea id="wf-organic"></textarea>
     <label>Betroffene Kulturen</label><div style="margin-top:4px">${cropChecks}</div>
@@ -802,6 +894,7 @@ function weedForm() {
     const obj = {
       id: uid(), name: $("#wf-name").value.trim() || "Unbenannt", latin: $("#wf-latin").value.trim(),
       kind: $("#wf-kind").value.trim(), severity: $("#wf-sev").value, timing: $("#wf-timing").value.trim(),
+      soil: $("#wf-soil").value.trim(), nutrients: $("#wf-nutrients").value.trim(),
       organic: $("#wf-organic").value.split("\n").map(s => s.trim()).filter(Boolean),
       cropsAffected: $$(".wf-crop").filter(c => c.checked).map(c => c.value), note: $("#wf-note").value.trim()
     };
@@ -860,10 +953,17 @@ function renderDiseases() {
         <ul class="organic-list">${(d.organic || []).map(o => `<li>${esc(o)}</li>`).join("")}</ul>
         ${d.note ? `<p class="hint">ℹ️ ${esc(d.note)}</p>` : ""}
         ${(d.cropsAffected || []).length ? `<div style="margin-top:6px">${d.cropsAffected.map(k => `<span class="tag">${esc(CROPS[k]?.name || k)}</span>`).join("")}</div>` : ""}
+        <div class="dis-photos"></div>
         ${isUser ? `<div style="margin-top:8px"><button class="btn small ghost" data-deld="${d.id}">Löschen</button></div>` : ""}
       </div>`;
-    if (isUser) div.querySelector("[data-deld]").onclick = async () => { await DB.del("diseases", d.id); await loadAll(); renderDiseases(); };
+    if (isUser) div.querySelector("[data-deld]").onclick = async () => {
+      const photos = await DB.byIndex("photos", "fieldId", diseasePhotoKey(d.id));
+      if (photos.length && !confirm(`Eintrag samt ${photos.length} Bild(ern) löschen?`)) return;
+      for (const p of photos) await DB.del("photos", p.id);
+      await DB.del("diseases", d.id); await loadAll(); renderDiseases();
+    };
     wrap.appendChild(div);
+    renderDiseasePhotos(div.querySelector(".dis-photos"), d.id);
   });
 }
 
@@ -884,6 +984,7 @@ function diseaseForm() {
     <label>Bio-Maßnahmen (eine pro Zeile)</label><textarea id="df-organic"></textarea>
     <label>Betroffene Kulturen</label><div style="margin-top:4px">${cropChecks}</div>
     <label>Hinweis</label><input id="df-note" />
+    <label>Bild(er) – nur lokal gespeichert</label><input type="file" id="df-photos" accept="image/*" multiple />
     <hr class="sep"/>
     <div class="row"><button class="btn ghost" id="df-cancel">Abbrechen</button><button class="btn" id="df-save">Speichern</button></div>
   `);
@@ -895,7 +996,9 @@ function diseaseForm() {
       timing: $("#df-timing").value.trim(), organic: $("#df-organic").value.split("\n").map(s => s.trim()).filter(Boolean),
       cropsAffected: $$(".df-crop").filter(c => c.checked).map(c => c.value), note: $("#df-note").value.trim(), icon: "🦠"
     };
-    await DB.put("diseases", obj); closeModal(); await loadAll(); renderDiseases(); toast("Eintrag gespeichert ✓");
+    await DB.put("diseases", obj);
+    await addPhotos(diseasePhotoKey(obj.id), $("#df-photos").files);
+    closeModal(); await loadAll(); renderDiseases(); toast("Eintrag gespeichert ✓");
   };
 }
 
@@ -1023,9 +1126,8 @@ function harvestForm(fieldId) {
       yieldKgHa: $("#hf-kgha").value !== "" ? parseFloat($("#hf-kgha").value) : null,
       note: $("#hf-note").value.trim(), createdAt: Date.now()
     });
-    closeModal(); await loadAll();
-    if (App.tab === "compare") renderCompare(); else toast("Ernte gespeichert ✓");
-    toast("Ernte gespeichert ✓");
+    closeModal(); await reload();
+    toast(f && currentHarvest(f) ? "Ernte gespeichert ✓ Wärmesumme zurückgesetzt." : "Ernte gespeichert ✓");
   };
 }
 
@@ -1357,7 +1459,9 @@ function buildAssistantContext() {
       const g = computeGrowth(f);
       const p = cropParams(f);
       let line = `- "${f.name}": Kultur ${p.name}, Standort ${f.locationName || "unbekannt"}, Aussaat ${f.sowDate || "unbekannt"}${f.areaHa ? `, ${f.areaHa} ha` : ""}.`;
-      line += g
+      line += g?.harvested
+        ? ` Bereits geerntet am ${g.harvested.harvestDate}, noch keine neue Einsaat.`
+        : g
         ? ` Aktuell: ${g.stage.name} (BBCH ${g.stage.bbch}), Wärmesumme ${g.gdd}/${g.params.gddTarget} °Cd, Ernteprognose ${g.daysToHarvest === 0 ? "erntereif" : fmtDate(g.predDate) + ` (${g.daysToHarvest} Tage)`}.`
         : " Noch keine Wetterprognose berechnet.";
       lines.push(line);
@@ -1614,9 +1718,9 @@ function renderHelp() {
       <ol>
         <li><strong>Feld anlegen</strong> (Tab „Felder &amp; Kulturen“): Kultur wählen, Standort auf der <strong>Karte anklicken</strong> (Standard Südtirol – setzt Koordinaten &amp; Ortsname automatisch) oder Ort suchen, Aussaatdatum eintragen. Fotos &amp; Notizen ergänzen.</li>
         <li><strong>Wetter laden</strong>: In der Felddetail-Ansicht oder im Tab „Wetter &amp; Prognose“ auf „Wetter aktualisieren“ klicken. Die App holt vergangene Witterung &amp; 16-Tage-Vorhersage von Open-Meteo.</li>
-        <li><strong>Prognose</strong>: Aus den Temperaturen wird die Wärmesumme (°Cd) berechnet → daraus Wachstumsstadium (BBCH), Reifestand und voraussichtlicher Erntezeitpunkt.</li>
-        <li><strong>Krankheiten</strong>: Pilze &amp; Schädlinge mit begünstigender Witterung und Bio-Maßnahmen, filterbar nach Kultur, erweiterbar.</li>
-        <li><strong>Unkraut (Bio)</strong>: Maßnahmen &amp; Eingriffszeitpunkte – filterbar nach Kultur, erweiterbar um eigene Beikräuter.</li>
+        <li><strong>Prognose</strong>: Aus den Temperaturen wird die Wärmesumme (°Cd) berechnet → daraus Wachstumsstadium (BBCH), Reifestand und voraussichtlicher Erntezeitpunkt. Nach dem Erfassen einer Ernte wird die Wärmesumme zurückgesetzt und startet mit „Neue Einsaat eintragen“ wieder bei 0.</li>
+        <li><strong>Krankheiten</strong>: Pilze &amp; Schädlinge mit begünstigender Witterung und Bio-Maßnahmen, filterbar nach Kultur, erweiterbar. Eigene Bilder lassen sich je Eintrag hinzufügen (nur lokal gespeichert).</li>
+        <li><strong>Unkraut (Bio)</strong>: Bevorzugter Boden, Nährstoffe, Maßnahmen &amp; Eingriffszeitpunkte – filterbar nach Kultur, erweiterbar um eigene Beikräuter.</li>
         <li><strong>Vergleich</strong>: Ernten je Feld/Jahr erfassen (auch in der Felddetail-Ansicht) → Mehrjahresvergleich der Erntetermine, Vegetationsdauer &amp; Erträge.</li>
         <li><strong>Erkenntnisse</strong>: Notizen, Beobachtungen und Fachquellen sammeln.</li>
         <li><strong>🤖 Assistent</strong>: Fragen zum Anbau stellen – kennt deine Felddaten und kann bei Bedarf im Web suchen. Erfordert einen eigenen (kostenpflichtigen) Anthropic-API-Key.</li>
@@ -1626,6 +1730,8 @@ function renderHelp() {
       <h3>Datenspeicherung</h3>
       <p>Alle Daten und Fotos werden <strong>lokal in deinem Browser</strong> gespeichert (IndexedDB). Nichts wird hochgeladen. Tipp: Browser-Daten nicht löschen, sonst gehen die Einträge verloren – nutze regelmäßig <strong>Daten → Backup herunterladen</strong> zur Sicherung und für den Geräte-Wechsel.
       <strong>Ausnahme:</strong> Der Tab „🤖 Assistent“ sendet deine Frage und eine kurze Zusammenfassung deiner Felddaten mit deinem eigenen API-Key an die Anthropic-API – nur wenn du diesen Tab aktiv nutzt. API-Key und Chatverlauf sind nicht im Backup enthalten.</p>
+      <h3>🤖 Mit KI erstellt</h3>
+      <p>Dieses Programm und seine Fachinhalte wurden mit Hilfe künstlicher Intelligenz erstellt und <strong>können Fehler enthalten</strong>. Bitte prüfe wichtige Angaben (z. B. Pflanzenschutz, Erntetermine, giftige Erreger wie Mutterkorn) mit einer Fachberatung.</p>
       <h3>Modell-Hinweis</h3>
       <p class="muted">Die Prognosen beruhen auf einem Temperatursummen-Modell mit Literatur-Richtwerten und dienen als Entscheidungshilfe – keine Garantie. Die Modellparameter (Basistemperatur, Ziel-Wärmesumme) lassen sich je Feld unter „Erweitert“ an deine Erfahrungswerte anpassen.</p>
       <h3>Datenquellen</h3>

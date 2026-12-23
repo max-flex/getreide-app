@@ -22,8 +22,8 @@ Falls der Wetterabruf dabei blockiert wird, nutze Variante A.
 | **Übersicht** | Dashboard mit Reifestand & Ernteprognose je Feld |
 | **Felder & Kulturen** | Schläge anlegen: Kultur, Standort per **Karte anklicken** (Standard **Südtirol**) oder Ortssuche, Aussaat, Fotos, Notizen, Ernte-Chronik |
 | **Wetter & Prognose** | Vergangene Witterung + 16-Tage-Vorhersage, Temperatur-/Niederschlagsverlauf, Wärmesummen-Kurve |
-| **Krankheiten** | Pilze & Schädlinge mit begünstigender Witterung, Bio-Maßnahmen & Zeitpunkt, filterbar, erweiterbar |
-| **Unkraut (Bio)** | Beikräuter mit Bio-Maßnahmen & Eingriffszeitpunkt, filterbar nach Kultur, erweiterbar |
+| **Krankheiten** | Pilze & Schädlinge mit begünstigender Witterung, Bio-Maßnahmen & Zeitpunkt, filterbar, erweiterbar, eigene Bilder je Eintrag (nur lokal) |
+| **Unkraut (Bio)** | Beikräuter mit bevorzugtem Boden, Nährstoffansprüchen, Bio-Maßnahmen & Eingriffszeitpunkt, filterbar nach Kultur, erweiterbar |
 | **Vergleich** | Mehrjahresvergleich der Erntetermine (Diagramm), Vegetationsdauer & Erträge je Kultur |
 | **Erkenntnisse** | Notizen, Beobachtungen und Fachquellen sammeln (inkl. Südtiroler Quellen) |
 | **Daten** | Vollständiges Export-/Backup als JSON (inkl. Fotos) und Wiederherstellung |
@@ -34,11 +34,14 @@ Aus den Tagestemperaturen wird die **Wärmesumme (Growing Degree Days, °Cd)** a
 berechnet. Über kulturspezifische Richtwerte (Basistemperatur, Ziel-Wärmesumme) ergeben sich
 **Wachstumsstadium (BBCH)**, **Reifestand** und der voraussichtliche **Erntezeitpunkt**.
 Die künftige Entwicklung wird mit der 16-Tage-Vorhersage fortgeschrieben.
+Nach dem Erfassen einer Ernte wird die Wärmesumme zurückgesetzt; mit der neuen Einsaat startet sie bei 0.
 
 Die Modellparameter sind je Feld unter **„Erweitert"** anpassbar – so kannst du eigene
 Erfahrungswerte einfließen lassen und das Modell mit jeder Saison verbessern.
 
 > ⚠️ Schätzwerte als Entscheidungshilfe, keine Garantie.
+>
+> 🤖 Dieses Programm wurde mit KI erstellt und kann Fehler enthalten.
 
 ## Daten & Datenschutz
 

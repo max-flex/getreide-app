@@ -103,6 +103,8 @@ const STAGE_TABLES = {
 // ---- Bio-Unkraut-Wissensdatenbank --------------------------------------------
 // Eingriffszeitpunkt im Bioanbau = Striegeln/Hacken im richtigen Fenster,
 // vorbeugende & kulturtechnische Maßnahmen. KEINE chemischen Herbizide.
+// soil / nutrients = bevorzugte Bodenart bzw. Nährstoffverhältnisse des Beikrauts
+// (Tendenzen, u. a. nach FiBL-Zeigerpflanzen, LfL Bayern, LK Österreich).
 const WEEDS_SEED = [
   {
     id: "ackerfuchsschwanz",
@@ -111,6 +113,8 @@ const WEEDS_SEED = [
     kind: "Ungras",
     cropsAffected: ["winterweizen", "wintergerste", "winterroggen", "dinkel"],
     severity: "hoch",
+    soil: "Schwere, tonige bis lehmige Böden; feucht bis staunass, oft verdichtet, basenreich",
+    nutrients: "Nährstoffreich, gut mit Stickstoff versorgt",
     timing: "Bekämpfung im Herbst & zeitigem Frühjahr; Striegeln im Vorauflauf bis 3-Blatt-Stadium des Ungrases.",
     organic: [
       "Weite Fruchtfolge mit Sommerungen & Kleegras zur Durchbrechung des Lebenszyklus",
@@ -128,6 +132,8 @@ const WEEDS_SEED = [
     kind: "Ungras",
     cropsAffected: ["winterweizen", "winterroggen", "dinkel", "wintergerste"],
     severity: "mittel",
+    soil: "Eher leichte Böden: sandig bis sandig-lehmig, leicht sauer und kalkarm, mäßig feucht bis feucht",
+    nutrients: "Zeigt gute Stickstoffversorgung bei wenig Kalk an",
     timing: "Herbst & Frühjahr; Striegeln ab 2–3 Blatt der Kultur bei trockenem Boden.",
     organic: [
       "Spätsaat reduziert Herbstauflauf",
@@ -144,6 +150,8 @@ const WEEDS_SEED = [
     kind: "zweikeimblättrig",
     cropsAffected: ["winterweizen", "winterroggen", "dinkel", "hafer"],
     severity: "mittel",
+    soil: "Echte Kamille: schwere Lehmböden, schwach sauer, feucht bis nass, oft verdichtet. Geruchlose Kamille: lehmige bis sandig-lehmige Böden",
+    nutrients: "Nährstoffreich; Geruchlose Kamille ist ein Zeiger für Nährstoffreichtum",
     timing: "Striegeln im Keimblatt- bis 2-Laubblatt-Stadium (Fädchenstadium) – hier am empfindlichsten.",
     organic: [
       "Blindstriegeln und frühes Nachauflaufstriegeln im Fädchenstadium",
@@ -160,6 +168,8 @@ const WEEDS_SEED = [
     kind: "zweikeimblättrig",
     cropsAffected: ["winterweizen", "dinkel", "wintergerste", "winterroggen"],
     severity: "hoch",
+    soil: "Lehmige, humose und frische (gleichmäßig feuchte) Böden",
+    nutrients: "Stark stickstoffliebend – Zeiger für Stickstoff- und Nährstoffüberschuss",
     timing: "Früh bekämpfen! Striegeln solange klein (bis ~2 Quirle); später kaum noch fassbar.",
     organic: [
       "Frühes, wiederholtes Striegeln im Jugendstadium",
@@ -176,6 +186,8 @@ const WEEDS_SEED = [
     kind: "Wurzelunkraut (mehrjährig)",
     cropsAffected: ["winterweizen", "winterroggen", "dinkel", "hafer", "buchweizen"],
     severity: "hoch",
+    soil: "Tiefgründige Lehm- und Tonböden; meidet dauernd vernässte und stark saure Böden, häufig bei Verdichtung",
+    nutrients: "Nährstoffreich, vor allem Stickstoff",
     timing: "Mechanik gegen Wurzelsystem: wiederholtes Schneiden/Hacken zur Knospenbildung (Rosettenstadium / vor Blüte) erschöpft Wurzeln.",
     organic: [
       "Mehrjähriges Kleegras mit mehrfachem Schnitt erschöpft die Wurzelausläufer",
@@ -192,6 +204,8 @@ const WEEDS_SEED = [
     kind: "Wurzelunkraut (mehrjährig)",
     cropsAffected: ["winterweizen", "dinkel", "hafer", "buchweizen"],
     severity: "mittel",
+    soil: "Warme, eher trockene, durchlässige und tiefgründige Lehmböden, oft kalkhaltig; meidet sehr saure und staunasse Böden",
+    nutrients: "Nährstoffreich; holt sich Wasser und Nährstoffe auch aus der Tiefe",
     timing: "Wiederholte Bodenbearbeitung in Trockenphasen; konkurrenzstarke Kulturen unterdrücken.",
     organic: [
       "Aushungern durch wiederholtes Hacken/Schälen",
@@ -207,6 +221,8 @@ const WEEDS_SEED = [
     kind: "zweikeimblättrig",
     cropsAffected: ["winterweizen", "wintergerste", "dinkel", "hafer", "buchweizen"],
     severity: "mittel",
+    soil: "Frische, humose, lockere Böden; kommt auf fast allen Bodenarten vor",
+    nutrients: "Stark stickstoffliebend – Zeiger für nährstoffreiche Böden",
     timing: "Striegeln im Keim-/Fädchenstadium; verträgt mehrere Striegelgänge schlecht.",
     organic: [
       "Wiederholtes Blind- und Nachauflaufstriegeln",
@@ -222,6 +238,8 @@ const WEEDS_SEED = [
     kind: "zweikeimblättrig",
     cropsAffected: ["hafer", "buchweizen", "winterweizen"],
     severity: "mittel",
+    soil: "Acker-Senf: kalk- und basenreiche, gut durchlüftete Lehmböden (Kalkzeiger). Hederich: saure, kalkarme, sandige bis lehmige Böden (Säurezeiger)",
+    nutrients: "Beide nährstoffreich; Hederich zeigt Stickstoff an. Hederich-Besatz kann auf Kalkmangel hinweisen",
     timing: "Striegeln/Hacken im frühen Laubblattstadium; bei Sommerungen im Reihenanbau hacken.",
     organic: [
       "Striegeln im Keimblattstadium",

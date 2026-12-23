@@ -1,6 +1,8 @@
 # 🌾 Getreide-Wissensdatenbank — Projekt-Zusammenfassung
 
-> Handover-Dokument. Stand: 2026-07-06. Diese Datei fasst zusammen, **was** die App
+> 🤖 Dieses Programm wurde mit KI erstellt und kann Fehler enthalten.
+>
+> Handover-Dokument. Stand: 2026-12-23. Diese Datei fasst zusammen, **was** die App
 > kann, **wie** sie aufgebaut ist und **wo** man weitermachen kann — damit die Arbeit
 > auch ohne den ursprünglichen Chatverlauf fortgesetzt werden kann.
 
@@ -191,6 +193,14 @@ Beim Bau erfolgreich getestet (im Browser, echte Live-Dienste):
 DB bleibt bei Version 3): `field.seedRateKgHa`, `field.seedHistory` (`[{year, kg}]`);
 `harvest.amountKg`, `harvest.yieldKgHa` (alte Einträge nutzen weiter `yieldDtHa`, werden von
 `harvestYieldText()` umgerechnet dargestellt); Chatnachrichten optional mit `imageDataURL`.
+
+**Änderungen (2026-12-23), DB bleibt bei Version 3:**
+- **Unkraut:** `soil` und `nutrients` je Eintrag in `WEEDS_SEED` und im Formular für eigene Beikräuter.
+- **Wärmesumme:** `currentHarvest(field)` sucht eine Ernte nach dem aktuellen `sowDate`. Gibt es eine, liefert
+  `computeGrowth()` 0 °Cd und `harvested`. „Neue Einsaat eintragen" (`sowForm()`) setzt `sowDate` neu, die Summe startet
+  bei 0. Wird die Ernte gelöscht, zählt die alte Summe weiter.
+- **Krankheitsbilder:** im Store `photos` mit `fieldId = "disease:<id>"`, nur lokal; im JSON-Backup enthalten.
+- **KI-Hinweis:** Fußzeile in `index.html` und Abschnitt im Tab „Hilfe". Service-Worker-Cache auf `v4` erhöht.
 
 ---
 
